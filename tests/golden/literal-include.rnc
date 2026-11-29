@@ -1,0 +1,3 @@
+include 'include-override/child.rnc' {
+  item = element replacement { empty }
+}

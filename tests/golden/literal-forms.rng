@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<grammar xmlns="http://relaxng.org/ns/structure/1.0"
+         xmlns:a="urn:annotations"
+         datatypeLibrary="http://www.w3.org/2001/XMLSchema-datatypes">
+  <start>
+    <element>
+      <name ns="">root</name>
+      <choice a:note="first line&#xA;second line">
+        <value type="string" datatypeLibrary="">double</value>
+        <value type="string" datatypeLibrary="">single &quot;quoted&quot;</value>
+        <value type="string" datatypeLibrary="">triple &quot;double&quot; and &quot;&quot;two&quot;&quot;
+next line</value>
+        <value type="string" datatypeLibrary="">triple &#x27;single&#x27; and &#x27;&#x27;two&#x27;&#x27;
+next line</value>
+        <value type="string" datatypeLibrary=""></value>
+        <value type="string" datatypeLibrary=""></value>
+        <value type="string" datatypeLibrary="">onetwothreefour</value>
+        <value type="string" datatypeLibrary="">escaped
+LF and &#xD;CR</value>
+        <value type="string" datatypeLibrary="">escaped &quot;quotes&quot; end</value>
+        <value type="string" datatypeLibrary="">backslash \s</value>
+        <value type="string" datatypeLibrary="">less &lt; &amp; greater &gt;</value>
+        <data type="string">
+          <param name="pattern">[a-z]+</param>
+        </data>
+      </choice>
+    </element>
+  </start>
+</grammar>

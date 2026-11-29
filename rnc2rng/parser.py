@@ -179,7 +179,10 @@ def lexer():
     lg.add('CNAME', r'%s:(%s|\*)' % (NCNAME, NCNAME))
     lg.add('QID', r'\\%s' % NCNAME)
     lg.add('ID', NCNAME)
-    lg.add('LITERAL', r'"[^\x00"]*"')
+    # Triple delimiters take priority over shorter literal segments.
+    lg.add('LITERAL', r'''"""(?:[^"]|"[^"]|""[^"])*"""|'''
+                      r"'''(?:[^']|'[^']|''[^'])*'''|"
+                      r"\"[^\x00\"]*\"|'[^\x00']*'")
     lg.add('DOCUMENTATION', r'##[^\x00\n]*')
     lg.add('COMMENT', r'#[^\x00\n]*')
     lg.add('TILDE', r'~')
@@ -204,7 +207,8 @@ def lex(src, fn=None):
             if t.name == 'ID' and t.value in KEYWORDS:
                 t.name = t.value.upper()
             elif t.name == 'LITERAL':
-                t.value = t.value[1:-1]
+                delimiter = 3 if t.value.startswith(t.value[0] * 3) else 1
+                t.value = t.value[delimiter:-delimiter].replace(NEWLINE_MARKER, '\n')
             elif t.name == 'COMMENT':
                 continue
             yield t

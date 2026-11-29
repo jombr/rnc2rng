@@ -174,6 +174,37 @@ class PreprocessingTests(unittest.TestCase):
         self.assertEqual(error.exception.location, (None, 1, 8))
         self.assertEqual(error.exception.line, '  empty "' + r'\x{A}bad' + '"')
 
+    def test_invalid_literal_delimiters(self):
+        for literal in ("'a\nb'", "'unfinished", '"""unfinished', "'''unfinished"):
+            with self.subTest(literal=literal), self.assertRaises(
+                    (LexingError, parser.ParseError)):
+                rnc2rng.loads('start = element root { ' + literal + ' }')
+        with self.assertRaises(parser.ParseError):
+            rnc2rng.loads(r"start = element root { 'x\x{27}y' }")
+
+    def test_error_location_after_multiline_literal(self):
+        prefix = ('\ufeffstart = element root {\r\n  string '
+                  "'''a" r'\x{62}' "\r\nb''' |\r\n  ")
+        src = prefix + '@\r\n}'
+        with self.assertRaises(LexingError) as error:
+            rnc2rng.loads(src)
+        pos = error.exception.source_pos
+        self.assertEqual((pos.idx, pos.lineno, pos.colno), (src.index('@'), 4, 3))
+
+        src = prefix + '| empty\r\n}'
+        with self.assertRaises(parser.ParseError) as error:
+            rnc2rng.loads(src)
+        self.assertEqual(error.exception.location, (None, 3, 2))
+        self.assertEqual(error.exception.line, '  | empty')
+
+    def test_multiline_literal_normalizes_physical_newlines(self):
+        source = 'start = element root { string ' + "'''a\nb''' }"
+        expected = rnc2rng.dumps(rnc2rng.loads(source))
+        for separator in ('\r', '\r\n'):
+            with self.subTest(separator=repr(separator)):
+                self.assertEqual(rnc2rng.dumps(rnc2rng.loads(source.replace('\n', separator))),
+                                 expected)
+
     def test_escaped_newlines_in_literals_and_comments(self):
         src = r'start = element root { xsd:string "x\x{A}y\x{D}z" }'
         xml = rnc2rng.dumps(rnc2rng.loads(src))
