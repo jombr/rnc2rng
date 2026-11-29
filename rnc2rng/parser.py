@@ -254,7 +254,7 @@ NODE_TYPES = [
     'DATATYPES', 'DEFAULT_NS', 'DEFINE', 'DIV', 'DOCUMENTATION', 'ELEM',
     'EMPTY', 'EXCEPT', 'EXTERNAL', 'GRAMMAR', 'GROUP', 'INTERLEAVE', 'LIST',
     'LITERAL', 'MAYBE', 'MIXED', 'NAME', 'NOT_ALLOWED', 'NS', 'PARAM',
-    'PARENT', 'REF', 'ROOT', 'SEQ', 'SOME', 'TEXT', 'LITERAL_TYPE'
+    'PARENT', 'REF', 'ROOT', 'SEQ', 'SOME', 'START', 'TEXT', 'LITERAL_TYPE'
 ]
 
 for _node_type in NODE_TYPES:
@@ -324,7 +324,7 @@ def top_level_body(s, p):
     if isinstance(p[0], list):
         return p[0]
     elif p[0].type in ('ELEM', 'EXTERNAL'):
-        return [Node('DEFINE', 'start', [Node('ASSIGN', '=', [p[0]])])]
+        return [Node('START', 'start', [Node('ASSIGN', '=', [p[0]])])]
     elif p[0].type == 'GRAMMAR':
         return [p[0]]
 
@@ -375,8 +375,12 @@ def component_start(s, p):
 def component_define(s, p):
     return p[0]
 
-@pg.production('component : INCLUDE strlit opt-inherit opt-include-content')
+@pg.production('component : include')
 def component_include(s, p):
+    return p[0]
+
+@pg.production('include : INCLUDE strlit opt-inherit opt-include-body')
+def include(s, p):
     if is_url(s.path) or is_url(p[1].value):  # it's a URL
         url = urljoin(s.path, p[1].value)
     else:
@@ -391,7 +395,40 @@ def component_include(s, p):
                 'Unknown namespace prefix %r in include inherit declaration' % prefix,
             )
         inherited_namespace = s.namespaces[prefix]
-    return parse(f=url, inherited_namespace=inherited_namespace)
+    included = parse(f=url, inherited_namespace=inherited_namespace)
+    if not p[3]:
+        return included
+
+    overrides = set()
+    def collect(nodes):
+        for node in nodes:
+            if node.type in ('START', 'DEFINE'):
+                overrides.add((node.type, node.name))
+            elif node.type == 'DIV':
+                collect(node.value)
+
+    collect(p[3])
+    remaining = overrides.copy()
+
+    def remove(nodes):
+        kept = []
+        for node in nodes:
+            key = (node.type, node.name)
+            if node.type in ('START', 'DEFINE') and key in overrides:
+                remaining.discard(key)
+            else:
+                # Do not descend into patterns and their nested grammars.
+                if node.type in ('ROOT', 'GRAMMAR', 'DIV'):
+                    node.value = remove(node.value)
+                kept.append(node)
+        return kept
+
+    included.value = remove(included.value)
+    if remaining:
+        kind, name = sorted(remaining)[0]
+        label = 'start' if kind == 'START' else 'definition %r' % name
+        raise _make_parse_error(s, p[0], '%s does not override anything' % label)
+    return Node('DIV', None, [included] + p[3])
 
 @pg.production('component : DIV LBRACE grammar-content RBRACE')
 def component_div(s, p):
@@ -400,7 +437,7 @@ def component_div(s, p):
 # Parser-specific rules for the component alternatives above.
 @pg.production('grammar-start : START definition')
 def grammar_start(s, p):
-    return Node('DEFINE', 'start', [p[1]])
+    return Node('START', 'start', [p[1]])
 
 @pg.production('define : identifier definition')
 def define(s, p):
@@ -422,25 +459,29 @@ def opt_inherit_none(s, p):
 def opt_inherit(s, p):
     return Node('INHERIT', p[2].name)
 
-@pg.production('opt-include-content : ')
-def opt_include_content_none(s, p):
+@pg.production('opt-include-body : ')
+def opt_include_body_none(s, p):
     return []
 
-@pg.production('opt-include-content : LBRACE include-body RBRACE')
-def opt_include_content(s, p):
+@pg.production('opt-include-body : LBRACE include-body RBRACE')
+def opt_include_body(s, p):
     return p[1]
 
 @pg.production('include-body : ')
-def include_content_empty(s, p):
+def include_body_empty(s, p):
     return []
 
 @pg.production('include-body : include-member include-body')
-def include_content_multi(s, p):
+def include_body_multi(s, p):
     p[1].insert(0, p[0])
     return p[1]
 
-@pg.production('include-member : annotations include-component')
+@pg.production('include-member : annotated-include-component')
 def include_member(s, p):
+    return p[0]
+
+@pg.production('annotated-include-component : annotations include-component')
+def annotated_include_component(s, p):
     p[1].value = p[0] + p[1].value
     return p[1]
 
@@ -452,8 +493,12 @@ def include_component_start(s, p):
 def include_component_define(s, p):
     return p[0]
 
-@pg.production('include-component : DIV LBRACE include-body RBRACE')
+@pg.production('include-component : include-div')
 def include_component_div(s, p):
+    return p[0]
+
+@pg.production('include-div : DIV LBRACE include-body RBRACE')
+def include_div(s, p):
     return Node('DIV', None, p[2])
 
 

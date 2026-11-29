@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<grammar xmlns="http://relaxng.org/ns/structure/1.0"
+         ns="urn:parent"
+         xmlns:child="urn:inherited">
+  <div>
+    <start>
+      <ref name="item"/>
+    </start>
+    <define name="keep">
+      <element>
+        <name ns="urn:inherited">retained</name>
+        <empty/>
+      </element>
+    </define>
+    <define name="item">
+      <element>
+        <name ns="urn:parent">replacement</name>
+        <empty/>
+      </element>
+    </define>
+  </div>
+</grammar>

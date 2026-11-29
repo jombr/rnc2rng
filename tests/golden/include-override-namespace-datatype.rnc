@@ -1,0 +1,6 @@
+default namespace = "urn:parent"
+datatypes t = "urn:parent-type"
+
+include "include-override/namespace-datatype-child.rnc" {
+  item = element replacement { t:parent }
+}

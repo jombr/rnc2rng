@@ -101,6 +101,31 @@ class TestSuite(unittest.TestCase):
         name = root.find(ns + 'start/' + ns + 'element/' + ns + 'name')
         self.assertEqual((name.text, name.get('ns')), ('root', 'urn:parent'))
 
+    def test_include_override_requires_matching_component(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp)
+            (path / 'child.rnc').write_text('item = empty\n', encoding='utf-8')
+            for override in ('missing = empty', 'start = empty'):
+                (path / 'parent.rnc').write_text(
+                    'include "child.rnc" { ' + override + ' }\n', encoding='utf-8')
+                with self.subTest(override=override), self.assertRaisesRegex(
+                        ParseError, 'does not override'):
+                    rnc2rng.load(str(path / 'parent.rnc'))
+
+    def test_include_override_does_not_match_nested_grammar(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp)
+            (path / 'child.rnc').write_text(
+                'start = grammar { start = item item = element inner { empty } }\n',
+                encoding='utf-8',
+            )
+            (path / 'parent.rnc').write_text(
+                'include "child.rnc" { item = element replacement { empty } }\n',
+                encoding='utf-8',
+            )
+            with self.assertRaisesRegex(ParseError, 'does not override'):
+                rnc2rng.load(str(path / 'parent.rnc'))
+
     # synthesize a test that reads its input from a URL
     def test_urlinput(self):
         with resources.path(golden, "include.rnc") as path:

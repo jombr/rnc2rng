@@ -1,0 +1,5 @@
+namespace a = "urn:child"
+
+start = item
+item = element old { empty }
+[ a:note = "child" ] keep = element retained { empty }

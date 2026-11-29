@@ -1,0 +1,6 @@
+default namespace = "urn:parent"
+namespace child = "urn:inherited"
+
+include "include-override/inherit-child.rnc" inherit = child {
+  item = element replacement { empty }
+}

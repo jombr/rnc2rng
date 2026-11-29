@@ -1,0 +1,6 @@
+include "include-override/nested-child.rnc" {
+  div {
+    item |= element a { empty }
+    item |= element b { empty }
+  }
+}

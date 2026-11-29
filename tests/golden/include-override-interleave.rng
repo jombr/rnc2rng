@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<grammar xmlns="http://relaxng.org/ns/structure/1.0">
+  <div>
+    <start>
+      <ref name="item"/>
+    </start>
+    <define name="item" combine="interleave">
+      <element>
+        <name ns="">replacement</name>
+        <empty/>
+      </element>
+    </define>
+  </div>
+</grammar>

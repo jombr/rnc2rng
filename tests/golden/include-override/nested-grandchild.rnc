@@ -1,0 +1,9 @@
+start = item
+div {
+  item = element old { empty }
+  item |= element other { empty }
+}
+inner = grammar {
+  start = item
+  item = element nested { empty }
+}

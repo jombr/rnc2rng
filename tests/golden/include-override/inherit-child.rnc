@@ -1,0 +1,4 @@
+default namespace = inherit
+start = item
+item = element old { empty }
+keep = element retained { empty }

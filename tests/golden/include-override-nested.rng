@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<grammar xmlns="http://relaxng.org/ns/structure/1.0">
+  <div>
+    <div>
+      <start>
+        <ref name="item"/>
+      </start>
+      <div>
+      </div>
+      <define name="inner">
+        <grammar>
+          <start>
+            <ref name="item"/>
+          </start>
+          <define name="item">
+            <element>
+              <name ns="">nested</name>
+              <empty/>
+            </element>
+          </define>
+        </grammar>
+      </define>
+    </div>
+    <div>
+      <define name="item" combine="choice">
+        <element>
+          <name ns="">a</name>
+          <empty/>
+        </element>
+      </define>
+      <define name="item" combine="choice">
+        <element>
+          <name ns="">b</name>
+          <empty/>
+        </element>
+      </define>
+    </div>
+  </div>
+</grammar>
