@@ -1,0 +1,6 @@
+default namespace = "urn:child"
+datatypes t = "urn:child-type"
+
+start = item
+item = element old { t:child }
+keep = element retained { t:child }

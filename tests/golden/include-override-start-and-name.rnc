@@ -1,0 +1,4 @@
+include "include-override/start-and-name-child.rnc" {
+  start = \start
+  \start = element replacement { empty }
+}

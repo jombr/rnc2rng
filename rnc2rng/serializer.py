@@ -6,7 +6,7 @@ from rnc2rng.parser import (
     DEFAULT_NS, DEFINE, DIV, DOCUMENTATION, ELEM, EMPTY, EXCEPT, EXTERNAL,
     GRAMMAR,
     GROUP, INTERLEAVE, LIST, LITERAL, MAYBE, MIXED, NAME, NOT_ALLOWED, NS,
-    PARAM, PARENT, REF, ROOT, SEQ, SOME, TEXT, LITERAL_TYPE
+    PARAM, PARENT, REF, ROOT, SEQ, SOME, START, TEXT, LITERAL_TYPE
 )
 
 import html
@@ -173,7 +173,9 @@ class XMLSerializer(object):
     def visit_root(self, root):
         outer_ns = self.ns
         outer_default = self.default
+        outer_typelibs = self.typelibs
         self.ns = outer_ns.copy()
+        self.typelibs = outer_typelibs.copy()
         self.root_depth += 1
         try:
             for n in root.value:
@@ -187,9 +189,13 @@ class XMLSerializer(object):
                     self.ns[n.name] = n.value[0]
             self.visit_schema_contents(root.value, indent=False)
         finally:
+            # The root prelude supplies the XSD library used by included data.
+            if 'xsd' in self.typelibs:
+                outer_typelibs.setdefault('xsd', self.typelibs['xsd'])
             self.root_depth -= 1
             self.ns = outer_ns
             self.default = outer_default
+            self.typelibs = outer_typelibs
 
     def visit_schema_contents(self, nodes, indent=True):
         # A schema-root grammar supplies members to the enclosing grammar.
@@ -220,21 +226,21 @@ class XMLSerializer(object):
                 if x.type == ANNOTATION and ':' in x.name else []
             )
             attribs = self.anno_attrs(x.value, annotation_prefixes)
-            if x.type == DEFINE:
+            if x.type in (DEFINE, START):
                 for op in (x.name for x in x.value if x.type == 'ASSIGN'):
                     modes = {'|=': 'choice', '&=': 'interleave'}
                     if op in modes:
                         attribs = (' combine="%s"' % modes[op]) + attribs
                     break;
 
-                if x.name == 'start':
+                if x.type == START:
                     self.write('<start%s>' % attribs)
                 else:
                     bits = x.name, attribs
                     self.write('<define name="%s"%s>' % bits)
 
                 self.visit(x.value)
-                if x.name == 'start':
+                if x.type == START:
                     self.write('</start>')
                 else:
                     self.write('</define>')

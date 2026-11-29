@@ -1,0 +1,5 @@
+namespace a = "urn:parent"
+
+[ a:note = "include" ] include "include-override/annotations-child.rnc" {
+  [ a:note = "override" ] item = element replacement { empty }
+}

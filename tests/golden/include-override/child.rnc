@@ -1,0 +1,2 @@
+start = item
+item = element old { empty }
