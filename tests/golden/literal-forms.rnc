@@ -1,0 +1,22 @@
+namespace a = 'urn:annotations'
+
+start = element root {
+  [ a:note = '''first line
+second line''' ]
+  (
+    string "double"
+    | string 'single "quoted"'
+    | string """triple "double" and ""two""
+next line"""
+    | string '''triple 'single' and ''two''
+next line'''
+    | string """"""
+    | string ''''''
+    | string 'one' ~ "two" ~ '''three''' ~ """four"""
+    | string 'escaped\x{A}LF and \x{D}CR'
+    | string """escaped \x{22}quotes\x{22} end"""
+    | string 'backslash \s'
+    | string 'less < & greater >'
+    | xsd:string { pattern = '[a-z]+' }
+  )
+}
