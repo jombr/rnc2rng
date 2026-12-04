@@ -79,6 +79,35 @@ class TestSuite(unittest.TestCase):
         ns = '{http://relaxng.org/ns/structure/1.0}'
         self.assertIsNotNone(root.find(ns + 'start/' + ns + 'grammar/' + ns + 'start'))
 
+    def test_root_distinguishes_patterns_from_grammar_members(self):
+        body = 'element root { empty }'
+        pattern = rnc2rng.loads(body)
+        grammar = rnc2rng.loads('start = ' + body)
+        self.assertEqual((pattern.type, pattern.value[-1].type), ('ROOT_PATTERN', 'ELEM'))
+        self.assertEqual(grammar.type, 'ROOT')
+        self.assertEqual(rnc2rng.dumps(pattern), rnc2rng.dumps(grammar))
+        external = rnc2rng.loads('external "child.rnc"')
+        self.assertEqual((external.type, external.value[-1].type), ('ROOT_PATTERN', 'EXTERNAL'))
+        braced = rnc2rng.loads('grammar { start = ' + body + ' }')
+        self.assertEqual((braced.type, braced.value[-1].type), ('ROOT_PATTERN', 'GRAMMAR'))
+        self.assertEqual(rnc2rng.loads('').type, 'ROOT')
+
+    def test_include_override_bare_pattern_start(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp)
+            for child in ('element old { empty }', 'external "target.rnc"'):
+                (path / 'child.rnc').write_text(child, encoding='utf-8')
+                (path / 'parent.rnc').write_text(
+                    'include "child.rnc" { start = element replacement { empty } }',
+                    encoding='utf-8',
+                )
+                with self.subTest(child=child):
+                    xml = rnc2rng.dumps(rnc2rng.load(str(path / 'parent.rnc')))
+                    root = ET.fromstring(xml)
+                    ns = '{http://relaxng.org/ns/structure/1.0}'
+                    self.assertEqual(root.find('.//' + ns + 'name').text, 'replacement')
+                    self.assertEqual(len(root.findall('.//' + ns + 'start')), 1)
+
     def test_included_top_level_grammar(self):
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp)

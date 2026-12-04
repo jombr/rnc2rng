@@ -6,7 +6,7 @@ from rnc2rng.parser import (
     DEFAULT_NS, DEFINE, DIV, DOCUMENTATION, ELEM, EMPTY, EXCEPT, EXTERNAL,
     GRAMMAR,
     GROUP, INTERLEAVE, LIST, LITERAL, MAYBE, MIXED, NAME, NOT_ALLOWED, NS,
-    PARAM, PARENT, REF, ROOT, SEQ, SOME, START, TEXT, LITERAL_TYPE
+    PARAM, PARENT, REF, ROOT, ROOT_PATTERN, SEQ, SOME, START, TEXT, LITERAL_TYPE
 )
 
 import html
@@ -112,7 +112,7 @@ class XMLSerializer(object):
         if self.default and self.default != 'inherit':
             prelude.append('         ns="%s"' % _escape_attr(self.default))
 
-        self.visit_schema_contents(node.value)
+        self.visit_schema_contents(node.value, root_type=node.type)
         for ns, url in sorted(self.ns.items()):
             if url and url != 'inherit':
                 prelude.append('         xmlns:%s="%s"' % (ns, _escape_attr(url)))
@@ -187,7 +187,7 @@ class XMLSerializer(object):
                         self.ns[n.name] = n.value[0]
                 elif n.type == NS:
                     self.ns[n.name] = n.value[0]
-            self.visit_schema_contents(root.value, indent=False)
+            self.visit_schema_contents(root.value, indent=False, root_type=root.type)
         finally:
             # The root prelude supplies the XSD library used by included data.
             if 'xsd' in self.typelibs:
@@ -197,12 +197,16 @@ class XMLSerializer(object):
             self.default = outer_default
             self.typelibs = outer_typelibs
 
-    def visit_schema_contents(self, nodes, indent=True):
+    def visit_schema_contents(self, nodes, indent=True, root_type=ROOT):
         # A schema-root grammar supplies members to the enclosing grammar.
         contents = []
         for node in nodes:
             if isinstance(node, parser.Node) and node.type == GRAMMAR:
                 contents.extend(node.value)
+            elif root_type == ROOT_PATTERN and node.type in (ELEM, EXTERNAL):
+                contents.append(parser.Node(START, 'start', [
+                    parser.Node('ASSIGN', '=', [node])
+                ]))
             else:
                 contents.append(node)
         self.visit(contents, indent=indent)
@@ -395,7 +399,7 @@ class XMLSerializer(object):
                 self.write('<attribute%s>' % attribs)
                 self.visit(x.value, ctx=x.type)
                 self.write('</attribute>')
-            elif x.type == ROOT:
+            elif x.type in (ROOT, ROOT_PATTERN):
                 self.visit_root(x)
             else:
                 assert False, x

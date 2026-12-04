@@ -258,7 +258,8 @@ NODE_TYPES = [
     'DATATYPES', 'DEFAULT_NS', 'DEFINE', 'DIV', 'DOCUMENTATION', 'ELEM',
     'EMPTY', 'EXCEPT', 'EXTERNAL', 'GRAMMAR', 'GROUP', 'INTERLEAVE', 'LIST',
     'LITERAL', 'MAYBE', 'MIXED', 'NAME', 'NOT_ALLOWED', 'NS', 'PARAM',
-    'PARENT', 'REF', 'ROOT', 'SEQ', 'SOME', 'START', 'TEXT', 'LITERAL_TYPE'
+    'PARENT', 'REF', 'ROOT', 'ROOT_PATTERN', 'SEQ', 'SOME', 'START', 'TEXT',
+    'LITERAL_TYPE'
 ]
 
 for _node_type in NODE_TYPES:
@@ -271,7 +272,8 @@ def start(s, p):
     declarations = p[0]
     if s.has_inherited_namespace and not s.default_namespace_declared:
         declarations.append(Node('DEFAULT_NS', None, [s.default_namespace]))
-    return Node('ROOT', None, declarations + p[1])
+    root_type, body = p[1]
+    return Node(root_type, None, declarations + body)
 
 @pg.production('preamble : ')
 def preamble_empty(s, p):
@@ -326,11 +328,8 @@ def ns_uri_inh(s, p):
 @pg.production('top-level-body : alt-top-level')
 def top_level_body(s, p):
     if isinstance(p[0], list):
-        return p[0]
-    elif p[0].type in ('ELEM', 'EXTERNAL'):
-        return [Node('START', 'start', [Node('ASSIGN', '=', [p[0]])])]
-    elif p[0].type == 'GRAMMAR':
-        return [p[0]]
+        return 'ROOT', p[0]
+    return 'ROOT_PATTERN', [p[0]]
 
 # Appendix A.1 (Syntax): topLevelBody, grammar, member, component, include.
 # alt-top-level adapts the top-level shorthand; it does not yet route through
@@ -423,6 +422,15 @@ def include(s, p):
     collect(p[3])
     remaining = overrides.copy()
 
+    def remove_root(root):
+        if root.type == 'ROOT_PATTERN':
+            for node in root.value:
+                if node.type in ('ELEM', 'EXTERNAL') and ('START', 'start') in overrides:
+                    remaining.discard(('START', 'start'))
+                    root.value.remove(node)
+                    return
+        root.value = remove(root.value)
+
     def remove(nodes):
         kept = []
         for node in nodes:
@@ -431,12 +439,14 @@ def include(s, p):
                 remaining.discard(key)
             else:
                 # Do not descend into patterns and their nested grammars.
-                if node.type in ('ROOT', 'GRAMMAR', 'DIV'):
+                if node.type in ('ROOT', 'ROOT_PATTERN'):
+                    remove_root(node)
+                elif node.type in ('GRAMMAR', 'DIV'):
                     node.value = remove(node.value)
                 kept.append(node)
         return kept
 
-    included.value = remove(included.value)
+    remove_root(included)
     if remaining:
         kind, name = sorted(remaining)[0]
         label = 'start' if kind == 'START' else 'definition %r' % name
