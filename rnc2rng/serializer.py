@@ -34,6 +34,10 @@ def _escape_attr(value):
     return _escape_text(value).replace('\n', '&#xA;').replace('\t', '&#x9;')
 
 
+class SerializationError(ValueError):
+    pass
+
+
 class XMLSerializer(object):
 
     def __init__(self, indent=None):
@@ -48,6 +52,7 @@ class XMLSerializer(object):
         self.default = ''
         self.level = 0
         self.root_depth = 0
+        self.local_xsd = False
 
     def write(self, s):
         self.buf.append(self.indent * self.level + s)
@@ -109,20 +114,43 @@ class XMLSerializer(object):
         self.global_ns = self.ns.copy()
         if node.type == ROOT_PATTERN:
             pattern = next(n for n in node.value if n.type not in (DATATYPES, DEFAULT_NS, NS))
+            if pattern.type == SEQ:
+                pattern = parser.Node(GROUP, None, [pattern])
+            root_pattern = pattern
+            while (root_pattern.type == GROUP and len(root_pattern.value) == 1
+                   and root_pattern.value[0].type != SEQ):
+                root_pattern = root_pattern.value[0]
+            root_datatype = None
+            if root_pattern.type == DATATAG:
+                root_datatype = root_pattern.name
+            elif root_pattern.type == LITERAL:
+                if any(n.type in (ANNOTATION, DOCUMENTATION) for n in root_pattern.value):
+                    raise SerializationError(
+                        'Top-level value annotations would produce multiple XML roots'
+                    )
+                root_datatype = next(
+                    (n.name for n in root_pattern.value if n.type == LITERAL_TYPE), None
+                )
+            if root_datatype is not None:
+                if ':' in root_datatype:
+                    prefix = root_datatype.split(':', 1)[0]
+                    self.local_xsd = self.datatype_library(prefix) != TYPELIBS['xsd']
+                else:
+                    self.local_xsd = True
             self.visit([pattern], indent=False)
         else:
             self.visit_schema_contents(node.value)
 
         attrs = ['xmlns="http://relaxng.org/ns/structure/1.0"']
-        external_ns = (node.type == ROOT_PATTERN and pattern.type == EXTERNAL
-                       and pattern.value[-1] != 'inherit')
+        external_ns = (node.type == ROOT_PATTERN and root_pattern.type == EXTERNAL
+                       and root_pattern.value[-1] != 'inherit')
         if self.default and self.default != 'inherit' and not external_ns:
             attrs.append('ns="%s"' % _escape_attr(self.default))
         for ns, url in sorted(self.ns.items()):
             if url and url != 'inherit':
                 attrs.append('xmlns:%s="%s"' % (ns, _escape_attr(url)))
 
-        if 'xsd' in self.typelibs:
+        if 'xsd' in self.typelibs and not self.local_xsd:
             attrs.append('datatypeLibrary="%s"' % _escape_attr(self.typelibs['xsd']))
 
         if node.type == ROOT_PATTERN:
@@ -164,7 +192,7 @@ class XMLSerializer(object):
             ns = ""
 
         attrs = ' type="%s"' % name
-        if ns != TYPELIBS['xsd']:
+        if ns != TYPELIBS['xsd'] or self.local_xsd:
             attrs += ' datatypeLibrary="%s"' % _escape_attr(ns) # write all exceptions explicitly
         return attrs
 
