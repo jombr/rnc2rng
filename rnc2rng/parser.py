@@ -325,31 +325,14 @@ def ns_uri_lit(s, p):
 def ns_uri_inh(s, p):
     return ['inherit']
 
-@pg.production('top-level-body : alt-top-level')
-def top_level_body(s, p):
-    if isinstance(p[0], list):
-        return 'ROOT', p[0]
-    return 'ROOT_PATTERN', [p[0]]
-
 # Appendix A.1 (Syntax): topLevelBody, grammar, member, component, include.
-# alt-top-level adapts the top-level shorthand; it does not yet route through
-# pattern, so external has an explicit alternative here.
-@pg.production('alt-top-level : annotations element-primary')
-def top_level_element(s, p):
-    p[1].value = p[0] + p[1].value
-    return p[1]
+@pg.production('top-level-body : pattern')
+def top_level_pattern(s, p):
+    return 'ROOT_PATTERN', p[0]
 
-@pg.production('alt-top-level : external-pattern')
-def top_level_external(s, p):
-    return p[0]
-
-@pg.production('alt-top-level : grammar')
+@pg.production('top-level-body : grammar')
 def top_level_grammar(s, p):
-    return p[0]
-
-@pg.production('alt-top-level : grammar-pattern')
-def top_level_grammar_pattern(s, p):
-    return p[0]
+    return 'ROOT', p[0]
 
 @pg.production('grammar : ')
 def grammar_empty(s, p):
@@ -408,6 +391,15 @@ def include(s, p):
             )
         inherited_namespace = s.namespaces[prefix]
     included = parse(f=url, inherited_namespace=inherited_namespace)
+    if included.type == 'ROOT_PATTERN':
+        for i, node in enumerate(included.value):
+            unwrapped = node
+            while unwrapped.type == 'GROUP' and len(unwrapped.value) == 1:
+                unwrapped = unwrapped.value[0]
+            if unwrapped.type == 'GRAMMAR':
+                included.value[i] = unwrapped
+            elif node.type not in ('ELEM', 'EXTERNAL', 'DATATYPES', 'DEFAULT_NS', 'NS'):
+                raise _make_parse_error(s, p[0], 'Included schema must be a grammar')
     if not p[3]:
         return included
 

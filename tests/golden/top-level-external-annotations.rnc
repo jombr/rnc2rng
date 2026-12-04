@@ -1,0 +1,5 @@
+namespace ann = "urn:annotations"
+
+## External schema
+[ xml:lang = "en" ann:note [ "link" ] ]
+external "external/child.rnc"

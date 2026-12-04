@@ -11,6 +11,9 @@ def main():
     except parser.ParseError as e:
         print('parse error ' + e.msg)
         sys.exit(1)
+    except serializer.SerializationError as e:
+        print('serialization error ' + str(e))
+        sys.exit(1)
 
     if len(args) > 1:
         open(sys.argv[2], 'w').write(xml + '\n')

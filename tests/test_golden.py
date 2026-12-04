@@ -1,4 +1,6 @@
 import rnc2rng
+import subprocess
+import sys
 import tempfile
 import unittest
 import xml.etree.ElementTree as ET
@@ -109,6 +111,82 @@ class TestSuite(unittest.TestCase):
                     ns = '{http://relaxng.org/ns/structure/1.0}'
                     self.assertEqual(root.find('.//' + ns + 'name').text, 'replacement')
                     self.assertEqual(len(root.findall('.//' + ns + 'start')), 1)
+
+    def test_top_level_datatype_and_group_patterns(self):
+        ns = '{http://relaxng.org/ns/structure/1.0}'
+        for source, tag in (
+                ('xsd:string', 'data'),
+                ('[ xml:lang = "fr" ] xsd:string', 'data'),
+                ('xsd:string "value"', 'value'),
+                ('xsd:string { minLength = "1" }', 'data'),
+                ('xsd:string - "reserved"', 'data'),
+                ('element a { empty }, element b { empty }', 'group'),
+                ('element a { empty }?', 'optional'),
+                ('(element root { empty })', 'element')):
+            with self.subTest(source=source):
+                root = ET.fromstring(rnc2rng.dumps(rnc2rng.loads(source)))
+                self.assertEqual(root.tag, ns + tag)
+
+    def test_top_level_datatype_library_does_not_override_nested_xsd(self):
+        source = 'datatypes c = "urn:custom"\nc:outer - xsd:string'
+        root = ET.fromstring(rnc2rng.dumps(rnc2rng.loads(source)))
+        ns = '{http://relaxng.org/ns/structure/1.0}'
+        self.assertEqual(root.get('datatypeLibrary'), 'urn:custom')
+        nested = root.find(ns + 'except/' + ns + 'data')
+        self.assertEqual(nested.get('datatypeLibrary'),
+                         'http://www.w3.org/2001/XMLSchema-datatypes')
+
+    def test_top_level_datatype_library_xsd_alias(self):
+        xsd = 'http://www.w3.org/2001/XMLSchema-datatypes'
+        for override in ('', 'datatypes xsd = "urn:other"\n'):
+            with self.subTest(override=override):
+                source = override + f'datatypes c = "{xsd}"\nc:string'
+                root = ET.fromstring(rnc2rng.dumps(rnc2rng.loads(source)))
+                self.assertEqual(root.get('datatypeLibrary'), xsd)
+
+    def test_parenthesized_external_uses_explicit_inherited_namespace(self):
+        source = ('default namespace = "urn:default"\n'
+                  'namespace n = "urn:external"\n'
+                  '(external "child.rnc" inherit = n)')
+        root = ET.fromstring(rnc2rng.dumps(rnc2rng.loads(source)))
+        self.assertEqual(root.get('ns'), 'urn:external')
+
+    def test_top_level_value_annotation_error(self):
+        source = 'namespace ann = "urn:annotations"\n[ ann:note [] ] "value"'
+        with self.assertRaisesRegex(ValueError, 'multiple XML roots'):
+            rnc2rng.dumps(rnc2rng.loads(source))
+        result = subprocess.run([sys.executable, '-m', 'rnc2rng'], input=source,
+                                capture_output=True, text=True)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn('serialization error', result.stdout)
+        self.assertIn('multiple XML roots', result.stdout)
+        self.assertNotIn('Traceback', result.stdout + result.stderr)
+
+    def test_top_level_mixed_operators_require_grouping(self):
+        source = 'element a { empty } | element b { empty }, element c { empty }'
+        with self.assertRaises(ParseError):
+            rnc2rng.loads(source)
+
+    def test_grammar_annotation_rejects_leading_annotations(self):
+        prefix = 'namespace ann = "urn:annotations"\n'
+        for annotation in ('[] ', '## documentation\n'):
+            with self.subTest(annotation=annotation), self.assertRaises(ParseError):
+                rnc2rng.loads(prefix + annotation + 'ann:note []')
+        root = ET.fromstring(rnc2rng.dumps(rnc2rng.loads(prefix + 'ann:note [ "hello" ]')))
+        self.assertEqual(root.find('{urn:annotations}note').text, 'hello')
+
+    def test_include_top_level_pattern_restrictions(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp)
+            (path / 'parent.rnc').write_text('include "child.rnc"', encoding='utf-8')
+            child = path / 'child.rnc'
+            child.write_text('element a { empty } | element b { empty }', encoding='utf-8')
+            with self.assertRaisesRegex(ParseError, 'Included schema must be a grammar'):
+                rnc2rng.load(str(path / 'parent.rnc'))
+            child.write_text('(grammar { start = element root { empty } })', encoding='utf-8')
+            root = ET.fromstring(rnc2rng.dumps(rnc2rng.load(str(path / 'parent.rnc'))))
+            ns = '{http://relaxng.org/ns/structure/1.0}'
+            self.assertIsNotNone(root.find(ns + 'start/' + ns + 'element'))
 
     def test_included_top_level_grammar(self):
         with tempfile.TemporaryDirectory() as temp:

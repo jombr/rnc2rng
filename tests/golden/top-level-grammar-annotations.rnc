@@ -1,0 +1,9 @@
+namespace ann = "urn:annotations"
+
+## Schema documentation
+[ xml:lang = "en" ann:version = "1" ann:note [ "schema" ] ]
+grammar {
+  start = [ xml:lang = "fr" ] grammar {
+    start = element root { empty }
+  }
+}

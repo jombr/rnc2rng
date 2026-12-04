@@ -134,7 +134,9 @@ class XMLSerializer(object):
             if root_datatype is not None:
                 if ':' in root_datatype:
                     prefix = root_datatype.split(':', 1)[0]
-                    self.local_xsd = self.datatype_library(prefix) != TYPELIBS['xsd']
+                    library = self.datatype_library(prefix)
+                    self.local_xsd = (library != TYPELIBS['xsd']
+                                      or self.typelibs.get('xsd') != TYPELIBS['xsd'])
                 else:
                     self.local_xsd = True
             self.visit([pattern], indent=False)
@@ -239,7 +241,10 @@ class XMLSerializer(object):
         contents = []
         for node in nodes:
             if isinstance(node, parser.Node) and node.type == GRAMMAR:
-                contents.extend(node.value)
+                if any(n.type == ANNO_ATTR for n in node.value):
+                    contents.append(parser.Node(DIV, None, node.value))
+                else:
+                    contents.extend(node.value)
             elif root_type == ROOT_PATTERN and node.type in (ELEM, EXTERNAL):
                 contents.append(parser.Node(START, 'start', [
                     parser.Node('ASSIGN', '=', [node])

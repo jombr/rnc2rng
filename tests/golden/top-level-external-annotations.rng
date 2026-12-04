@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<externalRef xmlns="http://relaxng.org/ns/structure/1.0"
+         xmlns:a="http://relaxng.org/ns/compatibility/annotations/1.0"
+         xmlns:ann="urn:annotations"
+         xmlns:xml="http://www.w3.org/XML/1998/namespace" href="external/child.rng" xml:lang="en">
+  <a:documentation>External schema</a:documentation>
+  <ann:note>link</ann:note>
+</externalRef>
