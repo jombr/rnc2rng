@@ -85,7 +85,9 @@ class TestSuite(unittest.TestCase):
         grammar = rnc2rng.loads('start = ' + body)
         self.assertEqual((pattern.type, pattern.value[-1].type), ('ROOT_PATTERN', 'ELEM'))
         self.assertEqual(grammar.type, 'ROOT')
-        self.assertEqual(rnc2rng.dumps(pattern), rnc2rng.dumps(grammar))
+        ns = '{http://relaxng.org/ns/structure/1.0}'
+        self.assertEqual(ET.fromstring(rnc2rng.dumps(pattern)).tag, ns + 'element')
+        self.assertEqual(ET.fromstring(rnc2rng.dumps(grammar)).tag, ns + 'grammar')
         external = rnc2rng.loads('external "child.rnc"')
         self.assertEqual((external.type, external.value[-1].type), ('ROOT_PATTERN', 'EXTERNAL'))
         braced = rnc2rng.loads('grammar { start = ' + body + ' }')

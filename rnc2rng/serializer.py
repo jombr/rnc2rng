@@ -107,23 +107,32 @@ class XMLSerializer(object):
                 self.ns[n.name] = n.value[0]
 
         self.global_ns = self.ns.copy()
-        prelude = ['<?xml version="1.0" encoding="UTF-8"?>']
-        prelude.append('<grammar xmlns="http://relaxng.org/ns/structure/1.0"')
-        if self.default and self.default != 'inherit':
-            prelude.append('         ns="%s"' % _escape_attr(self.default))
+        if node.type == ROOT_PATTERN:
+            pattern = next(n for n in node.value if n.type not in (DATATYPES, DEFAULT_NS, NS))
+            self.visit([pattern], indent=False)
+        else:
+            self.visit_schema_contents(node.value)
 
-        self.visit_schema_contents(node.value, root_type=node.type)
+        attrs = ['xmlns="http://relaxng.org/ns/structure/1.0"']
+        external_ns = (node.type == ROOT_PATTERN and pattern.type == EXTERNAL
+                       and pattern.value[-1] != 'inherit')
+        if self.default and self.default != 'inherit' and not external_ns:
+            attrs.append('ns="%s"' % _escape_attr(self.default))
         for ns, url in sorted(self.ns.items()):
             if url and url != 'inherit':
-                prelude.append('         xmlns:%s="%s"' % (ns, _escape_attr(url)))
+                attrs.append('xmlns:%s="%s"' % (ns, _escape_attr(url)))
 
-        # if xsd:* ever referenced, print it at the grammar level
         if 'xsd' in self.typelibs:
-            prelude.append('         datatypeLibrary="%s"' % _escape_attr(self.typelibs['xsd']))
+            attrs.append('datatypeLibrary="%s"' % _escape_attr(self.typelibs['xsd']))
 
-        prelude[-1] = prelude[-1] + '>'
-        self.write('</grammar>')
-        return '\n'.join(prelude + self.buf)
+        if node.type == ROOT_PATTERN:
+            root = self.buf[0]
+            name_end = len(root.split(None, 1)[0].split('>', 1)[0].rstrip('/'))
+            self.buf[0] = root[:name_end] + ' ' + '\n         '.join(attrs) + root[name_end:]
+        else:
+            self.buf.insert(0, '<grammar ' + '\n         '.join(attrs) + '>')
+            self.write('</grammar>')
+        return '\n'.join(['<?xml version="1.0" encoding="UTF-8"?>'] + self.buf)
 
     def anno_attrs(self, nodes, extra_prefixes=()):
         select = lambda n: isinstance(n, parser.Node) and n.type == ANNO_ATTR
