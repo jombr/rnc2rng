@@ -90,8 +90,9 @@
   <define name="annotated-empty">
     <data type="token" datatypeLibrary="">
       <except>
-        <empty/>
-        <a:note>excluded</a:note>
+        <empty>
+          <a:note>excluded</a:note>
+        </empty>
       </except>
     </data>
   </define>

@@ -366,12 +366,15 @@ class XMLSerializer(object):
                     self.write('<%s%s>' % (x.type.lower(), attribs))
                     self.visit(x.value)
                     self.write('</%s>' % x.type.lower())
-            elif x.type == NOT_ALLOWED:
-                self.write('<notAllowed%s/>' % attribs)
-                self.visit(x.value, indent=False)
-            elif x.type in set([TEXT, EMPTY]):
-                self.write('<%s%s/>' % (x.type.lower(), attribs))
-                self.visit(x.value, indent=False)
+            elif x.type in (NOT_ALLOWED, TEXT, EMPTY):
+                tag = 'notAllowed' if x.type == NOT_ALLOWED else x.type.lower()
+                children = [n for n in x.value if n.type != ANNO_ATTR]
+                if children:
+                    self.write('<%s%s>' % (tag, attribs))
+                    self.visit(children)
+                    self.write('</%s>' % tag)
+                else:
+                    self.write('<%s%s/>' % (tag, attribs))
             elif x.type == SEQ:
                 self.visit(x.value, indent=False)
             elif x.type == DATATAG:

@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<grammar xmlns="http://relaxng.org/ns/structure/1.0"
+         xmlns:a="http://relaxng.org/ns/compatibility/annotations/1.0"
+         xmlns:ann="urn:annotations"
+         xmlns:target="urn:target"
+         xmlns:xml="http://www.w3.org/XML/1998/namespace">
+  <start>
+    <grammar xml:lang="fr" ann:version="1">
+      <ann:note>grammar</ann:note>
+      <start>
+        <element>
+          <name ns="">root</name>
+          <externalRef href="external/annotation-child.rng" ns="urn:target" ann:role="child">
+            <a:documentation>External child</a:documentation>
+            <ann:note>external</ann:note>
+          </externalRef>
+          <choice>
+            <empty ann:role="empty">
+              <a:documentation>Empty content</a:documentation>
+              <ann:note>empty</ann:note>
+            </empty>
+            <text>
+              <ann:note>text</ann:note>
+            </text>
+            <notAllowed>
+              <ann:note>unavailable</ann:note>
+            </notAllowed>
+          </choice>
+        </element>
+      </start>
+    </grammar>
+  </start>
+</grammar>
