@@ -361,12 +361,22 @@ def grammar_multi(s, p):
     p[1].insert(0, p[0])
     return p[1]
 
-@pg.production('member : annotations component')
+@pg.production('member : annotated-component')
+@pg.production('member : annotation-element-not-keyword')
+def member(s, p):
+    return p[0]
+
+# Split the nullable annotation prefix for the future top-level pattern route.
+@pg.production('annotated-component : component')
+def component_unannotated(s, p):
+    return p[0]
+
+@pg.production('annotated-component : nonempty-annotations component')
 def member_annotated_component(s, p):
     p[1].value = p[0] + p[1].value
     return p[1]
 
-@pg.production('member : CNAME annotation-attributes-content')
+@pg.production('annotation-element-not-keyword : CNAME annotation-attributes-content')
 def member_foreign_element_annotation(s, p):
     return Node('ANNOTATION', p[0].value, p[1])
 
@@ -573,12 +583,17 @@ def particle_maybe(s, p):
 def annotated_primary(s, p):
     return p[0]
 
-@pg.production('lead-annotated-data-except : annotations data-except')
+@pg.production('lead-annotated-data-except : data-except')
+@pg.production('lead-annotated-primary : primary')
+def unannotated_pattern(s, p):
+    return p[0]
+
+@pg.production('lead-annotated-data-except : nonempty-annotations data-except')
 def lead_annotated_data_except(s, p):
     p[1].value = p[0] + p[1].value
     return p[1]
 
-@pg.production('lead-annotated-primary : annotations primary')
+@pg.production('lead-annotated-primary : nonempty-annotations primary')
 def lead_annotated_primary(s, p):
     # A.1 applies annotations to the grouped choice, interleave or repetition.
     if (p[0] and p[1].type == 'GROUP' and
@@ -767,11 +782,17 @@ def name_class_group(s, p):
     return p[1]
 
 # Appendix A.1 (Syntax): annotations and annotation content.
-@pg.production('annotations : documentations')
+@pg.production('annotations : ')
 def annotations_empty(s, p):
+    return []
+
+# Nonempty means syntax is present; [] still produces an empty list.
+@pg.production('annotations : nonempty-annotations')
+@pg.production('nonempty-annotations : nonempty-documentations')
+def annotations_nonempty(s, p):
     return p[0]
 
-@pg.production('annotations : documentations LBRACKET start-annotations RBRACKET')
+@pg.production('nonempty-annotations : documentations LBRACKET start-annotations RBRACKET')
 def annotations_multi(s, p):
     p[0] += p[2]
     return p[0]
@@ -852,7 +873,11 @@ def annotation_content_literal(s, p):
 def documentations_empty(s, p):
     return []
 
-@pg.production('documentations : DOCUMENTATION documentations')
+@pg.production('documentations : nonempty-documentations')
+def documentations_nonempty(s, p):
+    return p[0]
+
+@pg.production('nonempty-documentations : DOCUMENTATION documentations')
 def documentations_multi(s, p):
     cur = Node('DOCUMENTATION', None, []) if not p[1] else p[1][0]
     content = p[0].value.lstrip('#').rstrip('\r') # strip all leading "#" ( left-recursion in documentationLineContent)
