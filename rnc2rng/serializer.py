@@ -248,7 +248,7 @@ class XMLSerializer(object):
             elif x.type == ASSIGN:
                 self.visit(x.value, indent=False)
             elif x.type == GRAMMAR:
-                self.write('<grammar>')
+                self.write('<grammar%s>' % attribs)
                 self.visit(x.value)
                 self.write('</grammar>')
             elif x.type in set([MAYBE, SOME, ANY]):
