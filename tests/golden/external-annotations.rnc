@@ -1,0 +1,5 @@
+namespace ann = "urn:parent"
+
+include "external-annotations/child.rnc"
+
+attribute-only = [ ann:role = "link" ] external "external-annotations/target.rnc"

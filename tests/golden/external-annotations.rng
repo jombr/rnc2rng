@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<grammar xmlns="http://relaxng.org/ns/structure/1.0"
+         xmlns:ann="urn:parent">
+  <start>
+    <element>
+      <name ns="">root</name>
+      <externalRef href="target.rng" ns="urn:target" ann:role="child" xmlns:ann="urn:child">
+        <a:documentation xmlns:a="http://relaxng.org/ns/compatibility/annotations/1.0">External child</a:documentation>
+        <ann:note xmlns:ann="urn:child">link</ann:note>
+      </externalRef>
+    </element>
+  </start>
+  <define name="attribute-only">
+    <externalRef href="external-annotations/target.rng" ann:role="link"/>
+  </define>
+</grammar>

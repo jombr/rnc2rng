@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<grammar xmlns="http://relaxng.org/ns/structure/1.0"
+         xmlns:ann="urn:parent">
+  <start>
+    <element>
+      <name ns="">root</name>
+      <choice>
+        <empty>
+          <ann:note xmlns:ann="urn:child">empty</ann:note>
+        </empty>
+        <text ann:role="attribute-only" xmlns:ann="urn:child"/>
+        <notAllowed>
+          <ann:note xmlns:ann="urn:child">unavailable</ann:note>
+        </notAllowed>
+      </choice>
+    </element>
+  </start>
+</grammar>

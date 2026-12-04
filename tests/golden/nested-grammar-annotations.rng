@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<grammar xmlns="http://relaxng.org/ns/structure/1.0"
+         xmlns:ann="urn:parent">
+  <start>
+    <grammar xml:lang="fr" ann:version="child" xmlns:ann="urn:child">
+      <start>
+        <element>
+          <name ns="">root</name>
+          <empty/>
+        </element>
+      </start>
+    </grammar>
+  </start>
+</grammar>

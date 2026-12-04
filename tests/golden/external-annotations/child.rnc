@@ -1,0 +1,8 @@
+namespace ann = "urn:child"
+namespace target = "urn:target"
+
+start = element root {
+  ## External child
+  [ ann:role = "child" ann:note [ "link" ] ]
+  external "target.rnc" inherit = target
+}

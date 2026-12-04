@@ -1,0 +1,17 @@
+namespace ann = "urn:annotations"
+namespace target = "urn:target"
+
+start = [ xml:lang = "fr" ann:version = "1" ann:note [ "grammar" ] ]
+grammar {
+  start = element root {
+    ## External child
+    [ ann:role = "child" ann:note [ "external" ] ]
+    external "external/annotation-child.rnc" inherit = target,
+    (
+      ## Empty content
+      [ ann:role = "empty" ann:note [ "empty" ] ] empty
+      | [ ann:note [ "text" ] ] text
+      | [ ann:note [ "unavailable" ] ] notAllowed
+    )
+  }
+}

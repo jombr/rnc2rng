@@ -1,0 +1,7 @@
+namespace ann = "urn:child"
+
+start = element root {
+  [ ann:note [ "empty" ] ] empty
+  | [ ann:role = "attribute-only" ] text
+  | [ ann:note [ "unavailable" ] ] notAllowed
+}
