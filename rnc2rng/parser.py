@@ -333,9 +333,8 @@ def top_level_body(s, p):
         return [p[0]]
 
 # Appendix A.1 (Syntax): topLevelBody, grammar, member, component, include.
-# grammar-content is the formal grammar production. alt-top-level adapts the
-# top-level shorthand; it does not yet route through pattern, so external has
-# an explicit alternative here.
+# alt-top-level adapts the top-level shorthand; it does not yet route through
+# pattern, so external has an explicit alternative here.
 @pg.production('alt-top-level : annotations element-primary')
 def top_level_element(s, p):
     p[1].value = p[0] + p[1].value
@@ -345,19 +344,19 @@ def top_level_element(s, p):
 def top_level_external(s, p):
     return p[0]
 
-@pg.production('alt-top-level : grammar-content')
-def top_level_grammar_content(s, p):
-    return p[0]
-
 @pg.production('alt-top-level : grammar')
 def top_level_grammar(s, p):
     return p[0]
 
-@pg.production('grammar-content : ')
+@pg.production('alt-top-level : grammar-pattern')
+def top_level_grammar_pattern(s, p):
+    return p[0]
+
+@pg.production('grammar : ')
 def grammar_empty(s, p):
     return []
 
-@pg.production('grammar-content : member grammar-content')
+@pg.production('grammar : member grammar')
 def grammar_multi(s, p):
     p[1].insert(0, p[0])
     return p[1]
@@ -434,7 +433,7 @@ def include(s, p):
         raise _make_parse_error(s, p[0], '%s does not override anything' % label)
     return Node('DIV', None, [included] + p[3])
 
-@pg.production('component : DIV LBRACE grammar-content RBRACE')
+@pg.production('component : DIV LBRACE grammar RBRACE')
 def component_div(s, p):
     return Node('DIV', None, p[2])
 
@@ -655,7 +654,7 @@ def primary_id(s, p):
 def primary_parent(s, p):
     return Node('PARENT', p[1].value)
 
-@pg.production('primary : grammar')
+@pg.production('primary : grammar-pattern')
 def primary_grammar(s, p):
     return p[0]
 
@@ -695,10 +694,9 @@ def opt_params(s, p):
 def element_primary(s, p):
     return Node('ELEM', None, p[1] + p[3])
 
-# grammar-content above corresponds to Appendix A's grammar; this local
-# rule wraps it for primary's grammar { ... } alternative.
-@pg.production('grammar : GRAMMAR LBRACE grammar-content RBRACE')
-def grammar(s, p):
+# This local rule wraps Appendix A's grammar for the primary alternative.
+@pg.production('grammar-pattern : GRAMMAR LBRACE grammar RBRACE')
+def grammar_pattern(s, p):
     return Node('GRAMMAR', None, p[2])
 
 # Datatype parameters are shared by primary and data-except.
