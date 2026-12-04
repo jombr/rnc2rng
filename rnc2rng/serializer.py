@@ -302,11 +302,17 @@ class XMLSerializer(object):
                     self.write('</%s>' % x.type.lower())
             elif x.type == EXTERNAL:
                 href = _escape_attr(self.map_schema_ref(x.name))
-                inherited_namespace = x.value[0]
+                inherited_namespace = x.value[-1]
                 ns_attr = ''
                 if inherited_namespace != 'inherit':
                     ns_attr = ' ns="%s"' % _escape_attr(inherited_namespace)
-                self.write('<externalRef href="%s"%s/>' % (href, ns_attr))
+                children = [n for n in x.value[:-1] if n.type != ANNO_ATTR]
+                if children:
+                    self.write('<externalRef href="%s"%s%s>' % (href, ns_attr, attribs))
+                    self.visit(children)
+                    self.write('</externalRef>')
+                else:
+                    self.write('<externalRef href="%s"%s%s/>' % (href, ns_attr, attribs))
             elif x.type == LITERAL:
                 types = [n.name for n in x.value if isinstance(n, parser.Node) and n.type == LITERAL_TYPE]
                 if types:
