@@ -1,0 +1,7 @@
+namespace ann = "urn:child"
+
+## Included schema
+[ xml:lang = "fr" ann:origin = "child" ann:note [ "child" ] ]
+grammar {
+  item = element old { empty }
+}

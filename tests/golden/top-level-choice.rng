@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<choice xmlns="http://relaxng.org/ns/structure/1.0">
+  <element>
+    <name ns="">alpha</name>
+    <empty/>
+  </element>
+  <element>
+    <name ns="">beta</name>
+    <text/>
+  </element>
+</choice>

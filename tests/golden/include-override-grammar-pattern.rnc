@@ -1,0 +1,3 @@
+include "include-override/grammar-pattern-child.rnc" {
+  start = element replacement { empty }
+}

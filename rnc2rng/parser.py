@@ -258,7 +258,8 @@ NODE_TYPES = [
     'DATATYPES', 'DEFAULT_NS', 'DEFINE', 'DIV', 'DOCUMENTATION', 'ELEM',
     'EMPTY', 'EXCEPT', 'EXTERNAL', 'GRAMMAR', 'GROUP', 'INTERLEAVE', 'LIST',
     'LITERAL', 'MAYBE', 'MIXED', 'NAME', 'NOT_ALLOWED', 'NS', 'PARAM',
-    'PARENT', 'REF', 'ROOT', 'SEQ', 'SOME', 'START', 'TEXT', 'LITERAL_TYPE'
+    'PARENT', 'REF', 'ROOT', 'ROOT_PATTERN', 'SEQ', 'SOME', 'START', 'TEXT',
+    'LITERAL_TYPE'
 ]
 
 for _node_type in NODE_TYPES:
@@ -271,7 +272,8 @@ def start(s, p):
     declarations = p[0]
     if s.has_inherited_namespace and not s.default_namespace_declared:
         declarations.append(Node('DEFAULT_NS', None, [s.default_namespace]))
-    return Node('ROOT', None, declarations + p[1])
+    root_type, body = p[1]
+    return Node(root_type, None, declarations + body)
 
 @pg.production('preamble : ')
 def preamble_empty(s, p):
@@ -323,51 +325,40 @@ def ns_uri_lit(s, p):
 def ns_uri_inh(s, p):
     return ['inherit']
 
-@pg.production('top-level-body : alt-top-level')
-def top_level_body(s, p):
-    if isinstance(p[0], list):
-        return p[0]
-    elif p[0].type in ('ELEM', 'EXTERNAL'):
-        return [Node('START', 'start', [Node('ASSIGN', '=', [p[0]])])]
-    elif p[0].type == 'GRAMMAR':
-        return [p[0]]
-
 # Appendix A.1 (Syntax): topLevelBody, grammar, member, component, include.
-# grammar-content is the formal grammar production. alt-top-level adapts the
-# top-level shorthand; it does not yet route through pattern, so external has
-# an explicit alternative here.
-@pg.production('alt-top-level : annotations element-primary')
-def top_level_element(s, p):
-    p[1].value = p[0] + p[1].value
-    return p[1]
+@pg.production('top-level-body : pattern')
+def top_level_pattern(s, p):
+    return 'ROOT_PATTERN', p[0]
 
-@pg.production('alt-top-level : external-pattern')
-def top_level_external(s, p):
-    return p[0]
-
-@pg.production('alt-top-level : grammar-content')
-def top_level_grammar_content(s, p):
-    return p[0]
-
-@pg.production('alt-top-level : grammar')
+@pg.production('top-level-body : grammar')
 def top_level_grammar(s, p):
-    return p[0]
+    return 'ROOT', p[0]
 
-@pg.production('grammar-content : ')
+@pg.production('grammar : ')
 def grammar_empty(s, p):
     return []
 
-@pg.production('grammar-content : member grammar-content')
+@pg.production('grammar : member grammar')
 def grammar_multi(s, p):
     p[1].insert(0, p[0])
     return p[1]
 
-@pg.production('member : annotations component')
+@pg.production('member : annotated-component')
+@pg.production('member : annotation-element-not-keyword')
+def member(s, p):
+    return p[0]
+
+# Split the nullable annotation prefix for the future top-level pattern route.
+@pg.production('annotated-component : component')
+def component_unannotated(s, p):
+    return p[0]
+
+@pg.production('annotated-component : nonempty-annotations component')
 def member_annotated_component(s, p):
     p[1].value = p[0] + p[1].value
     return p[1]
 
-@pg.production('member : CNAME annotation-attributes-content')
+@pg.production('annotation-element-not-keyword : CNAME annotation-attributes-content')
 def member_foreign_element_annotation(s, p):
     return Node('ANNOTATION', p[0].value, p[1])
 
@@ -400,6 +391,15 @@ def include(s, p):
             )
         inherited_namespace = s.namespaces[prefix]
     included = parse(f=url, inherited_namespace=inherited_namespace)
+    if included.type == 'ROOT_PATTERN':
+        for i, node in enumerate(included.value):
+            unwrapped = node
+            while unwrapped.type == 'GROUP' and len(unwrapped.value) == 1:
+                unwrapped = unwrapped.value[0]
+            if unwrapped.type == 'GRAMMAR':
+                included.value[i] = unwrapped
+            elif node.type not in ('ELEM', 'EXTERNAL', 'DATATYPES', 'DEFAULT_NS', 'NS'):
+                raise _make_parse_error(s, p[0], 'Included schema must be a grammar')
     if not p[3]:
         return included
 
@@ -414,6 +414,15 @@ def include(s, p):
     collect(p[3])
     remaining = overrides.copy()
 
+    def remove_root(root):
+        if root.type == 'ROOT_PATTERN':
+            for node in root.value:
+                if node.type in ('ELEM', 'EXTERNAL') and ('START', 'start') in overrides:
+                    remaining.discard(('START', 'start'))
+                    root.value.remove(node)
+                    return
+        root.value = remove(root.value)
+
     def remove(nodes):
         kept = []
         for node in nodes:
@@ -422,19 +431,21 @@ def include(s, p):
                 remaining.discard(key)
             else:
                 # Do not descend into patterns and their nested grammars.
-                if node.type in ('ROOT', 'GRAMMAR', 'DIV'):
+                if node.type in ('ROOT', 'ROOT_PATTERN'):
+                    remove_root(node)
+                elif node.type in ('GRAMMAR', 'DIV'):
                     node.value = remove(node.value)
                 kept.append(node)
         return kept
 
-    included.value = remove(included.value)
+    remove_root(included)
     if remaining:
         kind, name = sorted(remaining)[0]
         label = 'start' if kind == 'START' else 'definition %r' % name
         raise _make_parse_error(s, p[0], '%s does not override anything' % label)
     return Node('DIV', None, [included] + p[3])
 
-@pg.production('component : DIV LBRACE grammar-content RBRACE')
+@pg.production('component : DIV LBRACE grammar RBRACE')
 def component_div(s, p):
     return Node('DIV', None, p[2])
 
@@ -574,12 +585,17 @@ def particle_maybe(s, p):
 def annotated_primary(s, p):
     return p[0]
 
-@pg.production('lead-annotated-data-except : annotations data-except')
+@pg.production('lead-annotated-data-except : data-except')
+@pg.production('lead-annotated-primary : primary')
+def unannotated_pattern(s, p):
+    return p[0]
+
+@pg.production('lead-annotated-data-except : nonempty-annotations data-except')
 def lead_annotated_data_except(s, p):
     p[1].value = p[0] + p[1].value
     return p[1]
 
-@pg.production('lead-annotated-primary : annotations primary')
+@pg.production('lead-annotated-primary : nonempty-annotations primary')
 def lead_annotated_primary(s, p):
     # A.1 applies annotations to the grouped choice, interleave or repetition.
     if (p[0] and p[1].type == 'GROUP' and
@@ -655,7 +671,7 @@ def primary_id(s, p):
 def primary_parent(s, p):
     return Node('PARENT', p[1].value)
 
-@pg.production('primary : grammar')
+@pg.production('primary : grammar-pattern')
 def primary_grammar(s, p):
     return p[0]
 
@@ -695,10 +711,9 @@ def opt_params(s, p):
 def element_primary(s, p):
     return Node('ELEM', None, p[1] + p[3])
 
-# grammar-content above corresponds to Appendix A's grammar; this local
-# rule wraps it for primary's grammar { ... } alternative.
-@pg.production('grammar : GRAMMAR LBRACE grammar-content RBRACE')
-def grammar(s, p):
+# This local rule wraps Appendix A's grammar for the primary alternative.
+@pg.production('grammar-pattern : GRAMMAR LBRACE grammar RBRACE')
+def grammar_pattern(s, p):
     return Node('GRAMMAR', None, p[2])
 
 # Datatype parameters are shared by primary and data-except.
@@ -769,11 +784,17 @@ def name_class_group(s, p):
     return p[1]
 
 # Appendix A.1 (Syntax): annotations and annotation content.
-@pg.production('annotations : documentations')
+@pg.production('annotations : ')
 def annotations_empty(s, p):
+    return []
+
+# Nonempty means syntax is present; [] still produces an empty list.
+@pg.production('annotations : nonempty-annotations')
+@pg.production('nonempty-annotations : nonempty-documentations')
+def annotations_nonempty(s, p):
     return p[0]
 
-@pg.production('annotations : documentations LBRACKET start-annotations RBRACKET')
+@pg.production('nonempty-annotations : documentations LBRACKET start-annotations RBRACKET')
 def annotations_multi(s, p):
     p[0] += p[2]
     return p[0]
@@ -854,7 +875,11 @@ def annotation_content_literal(s, p):
 def documentations_empty(s, p):
     return []
 
-@pg.production('documentations : DOCUMENTATION documentations')
+@pg.production('documentations : nonempty-documentations')
+def documentations_nonempty(s, p):
+    return p[0]
+
+@pg.production('nonempty-documentations : DOCUMENTATION documentations')
 def documentations_multi(s, p):
     cur = Node('DOCUMENTATION', None, []) if not p[1] else p[1][0]
     content = p[0].value.lstrip('#').rstrip('\r') # strip all leading "#" ( left-recursion in documentationLineContent)

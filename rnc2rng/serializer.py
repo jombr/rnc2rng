@@ -6,7 +6,7 @@ from rnc2rng.parser import (
     DEFAULT_NS, DEFINE, DIV, DOCUMENTATION, ELEM, EMPTY, EXCEPT, EXTERNAL,
     GRAMMAR,
     GROUP, INTERLEAVE, LIST, LITERAL, MAYBE, MIXED, NAME, NOT_ALLOWED, NS,
-    PARAM, PARENT, REF, ROOT, SEQ, SOME, START, TEXT, LITERAL_TYPE
+    PARAM, PARENT, REF, ROOT, ROOT_PATTERN, SEQ, SOME, START, TEXT, LITERAL_TYPE
 )
 
 import html
@@ -34,6 +34,10 @@ def _escape_attr(value):
     return _escape_text(value).replace('\n', '&#xA;').replace('\t', '&#x9;')
 
 
+class SerializationError(ValueError):
+    pass
+
+
 class XMLSerializer(object):
 
     def __init__(self, indent=None):
@@ -48,6 +52,7 @@ class XMLSerializer(object):
         self.default = ''
         self.level = 0
         self.root_depth = 0
+        self.local_xsd = False
 
     def write(self, s):
         self.buf.append(self.indent * self.level + s)
@@ -107,23 +112,57 @@ class XMLSerializer(object):
                 self.ns[n.name] = n.value[0]
 
         self.global_ns = self.ns.copy()
-        prelude = ['<?xml version="1.0" encoding="UTF-8"?>']
-        prelude.append('<grammar xmlns="http://relaxng.org/ns/structure/1.0"')
-        if self.default and self.default != 'inherit':
-            prelude.append('         ns="%s"' % _escape_attr(self.default))
+        if node.type == ROOT_PATTERN:
+            pattern = next(n for n in node.value if n.type not in (DATATYPES, DEFAULT_NS, NS))
+            if pattern.type == SEQ:
+                pattern = parser.Node(GROUP, None, [pattern])
+            root_pattern = pattern
+            while (root_pattern.type == GROUP and len(root_pattern.value) == 1
+                   and root_pattern.value[0].type != SEQ):
+                root_pattern = root_pattern.value[0]
+            root_datatype = None
+            if root_pattern.type == DATATAG:
+                root_datatype = root_pattern.name
+            elif root_pattern.type == LITERAL:
+                if any(n.type in (ANNOTATION, DOCUMENTATION) for n in root_pattern.value):
+                    raise SerializationError(
+                        'Top-level value annotations would produce multiple XML roots'
+                    )
+                root_datatype = next(
+                    (n.name for n in root_pattern.value if n.type == LITERAL_TYPE), None
+                )
+            if root_datatype is not None:
+                if ':' in root_datatype:
+                    prefix = root_datatype.split(':', 1)[0]
+                    library = self.datatype_library(prefix)
+                    self.local_xsd = (library != TYPELIBS['xsd']
+                                      or self.typelibs.get('xsd') != TYPELIBS['xsd'])
+                else:
+                    self.local_xsd = True
+            self.visit([pattern], indent=False)
+        else:
+            self.visit_schema_contents(node.value)
 
-        self.visit_schema_contents(node.value)
+        attrs = ['xmlns="http://relaxng.org/ns/structure/1.0"']
+        external_ns = (node.type == ROOT_PATTERN and root_pattern.type == EXTERNAL
+                       and root_pattern.value[-1] != 'inherit')
+        if self.default and self.default != 'inherit' and not external_ns:
+            attrs.append('ns="%s"' % _escape_attr(self.default))
         for ns, url in sorted(self.ns.items()):
             if url and url != 'inherit':
-                prelude.append('         xmlns:%s="%s"' % (ns, _escape_attr(url)))
+                attrs.append('xmlns:%s="%s"' % (ns, _escape_attr(url)))
 
-        # if xsd:* ever referenced, print it at the grammar level
-        if 'xsd' in self.typelibs:
-            prelude.append('         datatypeLibrary="%s"' % _escape_attr(self.typelibs['xsd']))
+        if 'xsd' in self.typelibs and not self.local_xsd:
+            attrs.append('datatypeLibrary="%s"' % _escape_attr(self.typelibs['xsd']))
 
-        prelude[-1] = prelude[-1] + '>'
-        self.write('</grammar>')
-        return '\n'.join(prelude + self.buf)
+        if node.type == ROOT_PATTERN:
+            root = self.buf[0]
+            name_end = len(root.split(None, 1)[0].split('>', 1)[0].rstrip('/'))
+            self.buf[0] = root[:name_end] + ' ' + '\n         '.join(attrs) + root[name_end:]
+        else:
+            self.buf.insert(0, '<grammar ' + '\n         '.join(attrs) + '>')
+            self.write('</grammar>')
+        return '\n'.join(['<?xml version="1.0" encoding="UTF-8"?>'] + self.buf)
 
     def anno_attrs(self, nodes, extra_prefixes=()):
         select = lambda n: isinstance(n, parser.Node) and n.type == ANNO_ATTR
@@ -155,7 +194,7 @@ class XMLSerializer(object):
             ns = ""
 
         attrs = ' type="%s"' % name
-        if ns != TYPELIBS['xsd']:
+        if ns != TYPELIBS['xsd'] or self.local_xsd:
             attrs += ' datatypeLibrary="%s"' % _escape_attr(ns) # write all exceptions explicitly
         return attrs
 
@@ -187,7 +226,7 @@ class XMLSerializer(object):
                         self.ns[n.name] = n.value[0]
                 elif n.type == NS:
                     self.ns[n.name] = n.value[0]
-            self.visit_schema_contents(root.value, indent=False)
+            self.visit_schema_contents(root.value, indent=False, root_type=root.type)
         finally:
             # The root prelude supplies the XSD library used by included data.
             if 'xsd' in self.typelibs:
@@ -197,12 +236,19 @@ class XMLSerializer(object):
             self.default = outer_default
             self.typelibs = outer_typelibs
 
-    def visit_schema_contents(self, nodes, indent=True):
+    def visit_schema_contents(self, nodes, indent=True, root_type=ROOT):
         # A schema-root grammar supplies members to the enclosing grammar.
         contents = []
         for node in nodes:
             if isinstance(node, parser.Node) and node.type == GRAMMAR:
-                contents.extend(node.value)
+                if any(n.type == ANNO_ATTR for n in node.value):
+                    contents.append(parser.Node(DIV, None, node.value))
+                else:
+                    contents.extend(node.value)
+            elif root_type == ROOT_PATTERN and node.type in (ELEM, EXTERNAL):
+                contents.append(parser.Node(START, 'start', [
+                    parser.Node('ASSIGN', '=', [node])
+                ]))
             else:
                 contents.append(node)
         self.visit(contents, indent=indent)
@@ -395,7 +441,7 @@ class XMLSerializer(object):
                 self.write('<attribute%s>' % attribs)
                 self.visit(x.value, ctx=x.type)
                 self.write('</attribute>')
-            elif x.type == ROOT:
+            elif x.type in (ROOT, ROOT_PATTERN):
                 self.visit_root(x)
             else:
                 assert False, x

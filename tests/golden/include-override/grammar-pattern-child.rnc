@@ -1,0 +1,4 @@
+grammar {
+  start = element old { empty }
+  kept = element retained { empty }
+}

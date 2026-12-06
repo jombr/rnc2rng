@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<grammar xmlns="http://relaxng.org/ns/structure/1.0"
+         xmlns:a="http://relaxng.org/ns/compatibility/annotations/1.0"
+         xmlns:ann="urn:annotations"
+         xmlns:xml="http://www.w3.org/XML/1998/namespace" xml:lang="en" ann:version="1">
+  <a:documentation>Schema documentation</a:documentation>
+  <ann:note>schema</ann:note>
+  <start>
+    <grammar xml:lang="fr">
+      <start>
+        <element>
+          <name ns="">root</name>
+          <empty/>
+        </element>
+      </start>
+    </grammar>
+  </start>
+</grammar>

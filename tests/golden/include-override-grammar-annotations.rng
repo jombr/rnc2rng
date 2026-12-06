@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<grammar xmlns="http://relaxng.org/ns/structure/1.0"
+         xmlns:ann="urn:parent">
+  <div>
+    <div xml:lang="fr" ann:origin="child" xmlns:ann="urn:child">
+      <a:documentation xmlns:a="http://relaxng.org/ns/compatibility/annotations/1.0">Included schema</a:documentation>
+      <ann:note xmlns:ann="urn:child">child</ann:note>
+    </div>
+    <define name="item">
+      <element>
+        <name ns="">replacement</name>
+        <empty/>
+      </element>
+    </define>
+  </div>
+  <start>
+    <ref name="item"/>
+  </start>
+</grammar>

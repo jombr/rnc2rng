@@ -1,0 +1,6 @@
+namespace ann = "urn:parent"
+
+include "include-override/grammar-annotations-child.rnc" {
+  item = element replacement { empty }
+}
+start = item
